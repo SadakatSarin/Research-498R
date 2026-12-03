@@ -53,8 +53,11 @@ $$\theta \leftarrow \theta - \beta \nabla_\theta \sum_{\mathcal{T}_i \sim p(\mat
 
 Because $\theta'_i$ itself depends on $\theta$ through $\nabla_\theta \mathcal{L}_{\mathcal{T}_i}(f_\theta)$, computing $\nabla_\theta \mathcal{L}_{\mathcal{T}_i}(f_{\theta'_i})$ requires **second-order derivatives** (a gradient through a gradient via Hessian-vector products).
 
-#### First-Order MAML (FOMAML)
-To avoid computing second derivatives, FOMAML treats $\nabla_\theta \mathcal{L}_{\mathcal{T}_i}(f_\theta)$ as a constant with respect to $\theta$ (replacing the Jacobian #\frac{\partial \theta'_i}{\partial \theta}$ with the identity matrix), simplifying the outer gradient to $\nabla_{\theta'_i} \mathcal{L}_{\mathcal{T}_i}(f_{\theta'_i})#.
+### First-Order MAML (FOMAML)
+
+To avoid computing second derivatives, FOMAML treats $\nabla_{\theta} \mathcal{L}_{\mathcal{T}_i}(f_{\theta})$ as a constant with respect to $\theta$, replacing the Jacobian $\frac{\partial \theta'_i}{\partial \theta}$ with the identity matrix and simplifying the outer gradient to:
+$$\nabla_{\theta'_i} \mathcal{L}_{\mathcal{T}_i}(f_{\theta'_i})$$
+
 
 ---
 
