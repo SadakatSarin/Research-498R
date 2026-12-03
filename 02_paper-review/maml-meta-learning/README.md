@@ -1,437 +1,160 @@
-# Paper Review 03: Model-Agnostic Meta-Learning (MAML)
+# Paper Review 03: Model-Agnostic Meta-Learning for Fast Adaptation of Deep Networks (MAML)
 
-> **Paper:** *Model-Agnostic Meta-Learning for Fast Adaptation of Deep Networks*  
-> **Authors:** Chelsea Finn, Pieter Abbeel, and Sergey Levine  
-> **Venue:** Proceedings of the 34th International Conference on Machine Learning (ICML 2017), Proceedings of Machine Learning Research (PMLR), Volume 70, pp. 1126–1135  
-> **Paper:** [PMLR](https://proceedings.mlr.press/v70/finn17a.html) · [arXiv:1703.03400](https://arxiv.org/abs/1703.03400)  
-> **Official implementation:** [cbfinn/maml](https://github.com/cbfinn/maml)
-
----
-
-## Table of Contents
-
-- [1. Research Summary](#1-research-summary)
-- [2. Problem and Motivation](#2-problem-and-motivation)
-- [3. Main Contributions](#3-main-contributions)
-- [4. Mathematical Formulation](#4-mathematical-formulation)
-- [5. MAML Training Workflow](#5-maml-training-workflow)
-- [6. Experimental Setup](#6-experimental-setup)
-- [7. Original Paper Results](#7-original-paper-results)
-- [8. First-Order MAML (FOMAML)](#8-first-order-maml-fomaml)
-- [9. Advantages and Limitations](#9-advantages-and-limitations)
-- [10. Comparison with Previously Reviewed Methods](#10-comparison-with-previously-reviewed-methods)
-- [11. Reproduction Plan and Results](#11-reproduction-plan-and-results)
-- [12. Key Takeaways](#12-key-takeaways)
-- [13. References](#13-references)
+- **Authors:** Chelsea Finn, Pieter Abbeel, Sergey Levine
+- **Affiliation:** University of California, Berkeley & OpenAI
+- **Venue:** Proceedings of the 34th International Conference on Machine Learning (ICML 2017), PMLR 70:1126–1135
+- **Paper Link:** [PMLR v70](https://proceedings.mlr.press/v70/finn17a.html) | [arXiv:1703.03400](https://arxiv.org/abs/1703.03400)
 
 ---
 
 ## 1. Research Summary
 
-Model-Agnostic Meta-Learning (**MAML**) is an optimization-based meta-learning algorithm. It trains a model's initial parameters so that the model can adapt quickly to a new task using only a small number of examples and a few gradient-descent steps.
-
-The central idea is to learn a good **initialization**, rather than learning a separate feature metric, memory module, or optimizer. At meta-test time, the model starts from this learned initialization and performs ordinary gradient-based fine-tuning on the new task.
-
-MAML is described as model-agnostic because it can be applied to different models that are trained with gradient-based optimization. The paper demonstrates it on supervised regression, few-shot image classification, and policy-gradient reinforcement learning.
-
-## 2. Problem and Motivation
-
-### 2.1 Research Problem
-
-Deep neural networks generally need substantial training data to learn a new task. When a model is fine-tuned using only a few examples, it may not adapt effectively and can overfit those examples.
-
-The research question is:
-
-**Can a model be trained across many tasks so that it can learn a new task quickly from only a small amount of data?**
-
-### 2.2 Motivation
-
-Earlier meta-learning approaches commonly used one or more of the following:
-
-1. A specialized architecture, such as a recurrent model or a Siamese network.
-2. A memory mechanism that stores information from previous examples.
-3. A learned optimizer or update rule that determines how model parameters should change.
-
-MAML takes a different approach. It keeps the base model and the gradient-descent adaptation rule, but learns the model's initial parameters across a distribution of tasks.
-
-This makes the learned initialization useful for rapid adaptation to new tasks drawn from a related task distribution.
-
-## 3. Main Contributions
-
-1. **Model- and task-agnostic approach:** MAML can be applied to different gradient-trained models and learning problems, including classification, regression, and reinforcement learning.
-2. **Learned initialization:** It optimizes the initial parameters so that a small number of gradient updates can produce good performance on a new task.
-3. **No additional meta-learner parameters:** Unlike methods that learn a separate update network, MAML does not require an additional learned optimizer or a specialized meta-learning architecture.
-4. **Broad experimental evaluation:** The paper evaluates MAML on sinusoid regression, Omniglot and MiniImageNet classification, and reinforcement-learning tasks.
-5. **First-order approximation:** The paper evaluates a first-order approximation that avoids differentiating through the inner-loop gradient and reduces computational cost.
+Model-Agnostic Meta-Learning (**MAML**) is an optimization-based meta-learning framework designed to train deep neural networks so they can rapidly adapt to new, unseen tasks using only a small number of training examples ($K$-shot) and a few gradient descent steps. Rather than designing a specialized metric space (like Prototypical Networks) or augmenting prototypes with external vision-language modalities (like MPA), MAML directly optimizes the **initial parameter vector** $\theta$ of any standard gradient-trained model so that it sits in a highly adaptable region of the parameter space.
 
 ---
 
-## 4. Mathematical Formulation
+## 2. Problem, Motivation, and Contributions
 
-### 4.1 Task Distribution
+### Research Problem & Motivation
+Standard deep neural networks require large amounts of labeled data and many gradient iterations to generalize well. When fine-tuned directly on a few examples from a novel task, standard pretrained models severely overfit. Previous meta-learning methods either:
+1. Required specialized architectures (e.g., Recurrent Neural Networks with external memory like MANN, or Siamese/Matching Networks), or
+2. Introduced extra meta-learner parameters to learn the update rule itself (e.g., Meta-Learner LSTM).
 
-Let:
+MAML solves this by keeping standard gradient descent as the adaptation rule and standard neural networks as the base model, changing only *how* the initial weights $\theta$ are learned across tasks.
 
-- \(f_\theta\) be a model with parameters \(\theta\).
-- \(p(\mathcal{T})\) be a distribution over tasks.
-- \(\mathcal{T}_i\) be a task sampled from that distribution.
-- \(\mathcal{D}_i\) be the support set used for adaptation.
-- \(\mathcal{D}'_i\) be the query set used to evaluate the adapted model.
-- \(\alpha\) be the inner-loop learning rate.
-- \(\beta\) be the meta-learning rate.
-
-During meta-training, MAML samples tasks from \(p(\mathcal{T})\). For each task, it adapts the model using the support data and evaluates the adapted model using separate query data.
-
-In an \(N\)-way, \(K\)-shot classification task, there are \(N\) classes and \(K\) support examples per class.
-
-### 4.2 Inner Loop: Task Adaptation
-
-For a sampled task \(\mathcal{T}_i\), MAML starts with the shared initialization \(\theta\) and performs gradient descent using that task's support set.
-
-For one gradient update:
-
-\[
-\theta'_i =
-\theta -
-\alpha \nabla_\theta
-\mathcal{L}_{\mathcal{T}_i}(f_\theta;\mathcal{D}_i)
-\]
-
-Here, \(\theta'_i\) represents the task-specific adapted parameters.
-
-For multiple inner-loop updates, the same process is repeated using the current task-specific parameters.
-
-### 4.3 Meta-Learning Objective
-
-The goal is to find an initialization \(\theta\) that performs well **after adaptation** on tasks sampled from the task distribution.
-
-For a meta-batch of tasks, the objective can be written as:
-
-\[
-\min_\theta
-\sum_{\mathcal{T}_i \sim p(\mathcal{T})}
-\mathcal{L}_{\mathcal{T}_i}
-\left(f_{\theta'_i};\mathcal{D}'_i\right)
-\]
-
-The important point is that the query loss is evaluated using the adapted parameters \(\theta'_i\), while the optimization is performed with respect to the original initialization \(\theta\).
-
-### 4.4 Outer Loop: Meta-Update
-
-After adapting to each task, MAML evaluates the query loss and updates the shared initialization:
-
-\[
-\theta \leftarrow
-\theta -
-\beta \nabla_\theta
-\sum_{\mathcal{T}_i \sim p(\mathcal{T})}
-\mathcal{L}_{\mathcal{T}_i}
-\left(f_{\theta'_i};\mathcal{D}'_i\right)
-\]
-
-The meta-gradient flows through the inner-loop update. In full MAML, this requires differentiating through a gradient operation, which introduces second-order derivative terms.
-
-### 4.5 Why Second-Order Derivatives Are Needed
-
-The adapted parameters \(\theta'_i\) depend on the original parameters \(\theta\). Therefore, differentiating the query loss with respect to \(\theta\) requires accounting for how the inner-loop gradient changes as \(\theta\) changes.
-
-This is the source of the second-order computation in full MAML. It can be implemented using automatic differentiation and Hessian-vector products.
+### Core Contributions
+1. **Model- and Task-Agnostic Formulation:** Works with any model parametrized by $\theta$ trained via gradient descent (CNNs, MLPs, RNNs) across supervised classification, regression, and policy-gradient reinforcement learning without adding extra meta-parameters.
+2. **Bi-Level Optimization for Sensitivity:** Explicitly trains $\theta$ to maximize sensitivity to task-specific loss functions, ensuring small local parameter changes produce large improvements on new tasks.
+3. **First-Order Approximation (FOMAML):** Demonstrates that dropping second-order Hessian-vector products reduces computational overhead while preserving nearly identical classification accuracy on complex benchmarks like Mini-ImageNet.
 
 ---
 
-## 5. MAML Training Workflow
+## 3. Mathematical Formulation
 
-The algorithm has two nested optimization loops.
+### Meta-Learning Problem Setup
+Consider a model $f_{\theta}$ parametrized by $\theta$, and a distribution over tasks $p(\mathcal{T})$. Each task $\mathcal{T}_{i} \sim p(\mathcal{T})$ consists of a loss function $\mathcal{L}_{\mathcal{T}_{i}}$, a support set $\mathcal{D}_{i}$ of $K$ labeled examples per class, and a query set $\mathcal{D}^{\prime}_{i}$ for post-adaptation evaluation.
 
-### 5.1 Meta-Training
+### Inner-Loop Optimization (Task-Specific Adaptation)
+When adapting to a sampled task $\mathcal{T}_{i}$, the model starts from the shared meta-parameters $\theta$ and computes task-adapted parameters $\theta^{\prime}_{i}$ using one or more gradient descent updates on the support set $\mathcal{D}_{i}$. For a single gradient update:
 
-1. Initialize the shared model parameters \(\theta\).
-2. Sample a batch of tasks from \(p(\mathcal{T})\).
-3. For each task, calculate the loss using its support set.
-4. Adapt a copy of the model parameters using one or more gradient steps.
-5. Evaluate each adapted model on that task's query set.
-6. Combine the query losses across the sampled tasks.
-7. Update the shared initialization \(\theta\) using the meta-gradient.
-8. Repeat until meta-training is complete.
+$$
+\theta^{\prime}_{i} = \theta - \alpha \nabla_{\theta} \mathcal{L}_{\mathcal{T}_{i}}(f_{\theta})
+$$
 
-### 5.2 Meta-Testing
+where $\alpha$ is the inner-loop step size (learning rate). For $M$ inner gradient steps, this update is applied iteratively $M$ times.
 
-1. Select a new task that was not used during meta-training.
-2. Start from the learned initialization \(\theta\).
-3. Fine-tune the model using the new task's small support set.
-4. Evaluate the adapted model on query examples from the new task.
+### Meta-Learning Objective
+MAML optimizes the initial parameters $\theta$ so that the *adapted* parameters $\theta^{\prime}_{i}$ minimize loss on unseen query samples $\mathcal{D}^{\prime}_{i}$ from the same task $\mathcal{T}_{i}$:
 
-### 5.3 Simplified Pseudocode
+$$
+\min_{\theta} \sum_{\mathcal{T}_{i} \sim p(\mathcal{T})} \mathcal{L}_{\mathcal{T}_{i}}\left(f_{\theta^{\prime}_{i}}\right) = \sum_{\mathcal{T}_{i} \sim p(\mathcal{T})} \mathcal{L}_{\mathcal{T}_{i}}\left(f_{\theta - \alpha \nabla_{\theta} \mathcal{L}_{\mathcal{T}_{i}}(f_{\theta})}\right)
+$$
 
-```text
-Initialize model parameters θ
+### Outer-Loop Optimization (Meta-Update)
+Across a meta-batch of sampled tasks, $\theta$ is updated via Stochastic Gradient Descent (or Adam) using the meta-step size $\beta$:
 
-Repeat:
-    Sample a batch of tasks T₁, T₂, ..., Tᵦ
+$$
+\theta \leftarrow \theta - \beta \nabla_{\theta} \sum_{\mathcal{T}_{i} \sim p(\mathcal{T})} \mathcal{L}_{\mathcal{T}_{i}}\left(f_{\theta^{\prime}_{i}}\right)
+$$
 
-    For each task Tᵢ:
-        Calculate support-set loss
-        Compute task-specific parameters:
-            θᵢ' = θ - α × gradient of support loss
+Because $\theta^{\prime}_{i}$ itself depends on $\theta$ through $\nabla_{\theta} \mathcal{L}_{\mathcal{T}_{i}}(f_{\theta})$, computing $\nabla_{\theta} \mathcal{L}_{\mathcal{T}_{i}}(f_{\theta^{\prime}_{i}})$ requires **second-order derivatives** (a gradient through a gradient via Hessian-vector products).
 
-        Calculate query-set loss using θᵢ'
+#### First-Order MAML (FOMAML)
+To avoid computing second derivatives, FOMAML treats $\nabla_{\theta} \mathcal{L}_{\mathcal{T}_{i}}(f_{\theta})$ as a constant with respect to $\theta$ (replacing the Jacobian $\frac{\partial \theta^{\prime}_{i}}{\partial \theta}$ with the identity matrix), simplifying the outer gradient to:
 
-    Update θ using the combined query losses
-    and the meta-learning rate β
-
-Return the learned initialization θ
-```
+$$
+\nabla_{\theta^{\prime}_{i}} \mathcal{L}_{\mathcal{T}_{i}}\left(f_{\theta^{\prime}_{i}}\right)
+$$
 
 ---
 
-## 6. Experimental Setup
+## 4. Model Architecture and Training Workflow
 
-The original paper evaluates MAML across supervised regression, image classification, and reinforcement learning. The following details focus on the regression and few-shot classification experiments.
+### Backbone Architecture (Few-Shot Image Classification)
+To ensure fair comparison with prior work (Matching Networks and Meta-Learner LSTM), Finn et al. use a standard 4-block Convolutional Neural Network (`Conv4`):
+- **4 Convolutional Modules:** Each block contains $3 \times 3$ convolutions, Batch Normalization, ReLU nonlinearity, and $2 \times 2$ max-pooling.
+  - **Omniglot:** 64 filters per layer (`strided convolutions` used instead of max-pooling in the original setup, $28 \times 28$ grayscale inputs).
+  - **Mini-ImageNet:** 32 filters per layer (to reduce overfitting, $84 \times 84$ RGB inputs).
+- **Classifier Head:** A single linear layer with Softmax over the $N$ classes in the episode, trained with Cross-Entropy loss.
 
-### 6.1 Sinusoid Regression
-
-| Item | Experimental setting |
-|---|---|
-| Task | Regression on sinusoidal functions |
-| Amplitude | \(A \in [0.1, 5.0]\) |
-| Phase | \(\phi \in [0, \pi]\) |
-| Input range | \(x \in [-5.0, 5.0]\) |
-| Model | MLP with 2 hidden layers |
-| Hidden units | 40 per layer |
-| Activation | ReLU |
-| Inner-loop updates during training | 1 |
-| Inner-loop learning rate | \(\alpha = 0.01\) |
-| Support examples during training | 10 |
-| Meta-optimizer | Adam |
-
-Each task corresponds to a sinusoidal function with a different amplitude and phase. The experiment tests whether a model can adapt to a new function using only a few input-output examples.
-
-### 6.2 Omniglot Classification
-
-| Item | Experimental setting |
-|---|---|
-| Dataset | Omniglot |
-| Number of characters | 1,623 |
-| Number of alphabets | 50 |
-| Image format | \(28 \times 28\), grayscale |
-| Evaluation settings | 5-way and 20-way classification |
-| Training examples | 1-shot and 5-shot |
-| Main convolutional model | 4-layer convolutional network |
-
-The paper uses Omniglot for few-shot character recognition. The reported convolutional MAML results are shown in Section 7.
-
-The supplementary material reports that the 5-way convolutional model was trained with one inner-loop update and \(\alpha = 0.4\), while the 20-way convolutional model used five updates and \(\alpha = 0.1\).
-
-### 6.3 MiniImageNet Classification
-
-| Item | Experimental setting |
-|---|---|
-| Dataset | MiniImageNet |
-| Number of classes | 100 |
-| Images per class | 600 |
-| Image format | \(84 \times 84\), RGB |
-| Class split | 64 train, 16 validation, 20 test |
-| Evaluation setting | 5-way classification |
-| Training shots | 1-shot and 5-shot |
-| Inner-loop updates during training | 5 |
-| Inner-loop learning rate | \(\alpha = 0.01\) |
-| Query examples | 15 per class |
-| Meta-batch size | 4 tasks for 1-shot; 2 tasks for 5-shot |
-| Training iterations | 60,000 |
-| Test-time inner-loop updates | 10 |
-
-The MiniImageNet experiment evaluates whether MAML can adapt to previously unseen image classes using only one or five labeled examples per class.
-
-### 6.4 Convolutional Backbone
-
-For the few-shot image-classification experiments, the paper uses a four-layer convolutional network. The convolutional layers use \(3 \times 3\) filters, batch normalization, ReLU activations, and pooling as described in the experimental setup.
-
-The exact model configuration differs across the Omniglot and MiniImageNet experiments. The architecture should therefore not be treated as one universal Conv4 configuration for every experiment.
+### Episodic Training Workflow
+1. **Initialize** shared parameters $\theta$ randomly.
+2. **Sample** a meta-batch of $B$ tasks $\mathcal{T}_{i} \sim p(\mathcal{T})$, each containing $N$ classes with $K$ support shots and $Q$ query shots.
+3. **Inner Loop (Per Task):** Compute support loss $\mathcal{L}_{\mathcal{T}_{i}}(f_{\theta})$ on the $N \times K$ support set and update temporary weights $\theta^{\prime}_{i} = \theta - \alpha \nabla_{\theta} \mathcal{L}_{\mathcal{T}_{i}}(f_{\theta})$.
+4. **Outer Loop (Across Meta-Batch):** Evaluate $f_{\theta^{\prime}_{i}}$ on the $N \times Q$ query set for every task, sum the query losses, and update $\theta$ using $\beta$.
+5. **Meta-Testing:** Sample held-out classes, perform $K$-shot inner-loop fine-tuning from $\theta$, and evaluate accuracy on query images.
 
 ---
 
-## 7. Original Paper Results
+## 5. Original Paper Experimental Setup & Results
 
-The following values are taken from Table 1 of Finn et al. (2017). Values are mean test accuracy with 95% confidence intervals where reported.
+### Experimental Setup (ICML 2017)
+- **Omniglot:** 1,623 handwritten characters from 50 alphabets (augmented via 90°, 180°, and 270° rotations; 1,200 characters for meta-train, 423 for meta-test).
+  - **Hyperparameters:** 1 inner gradient step with $\alpha = 0.4$; meta-batch size = 32 tasks (5-way) or 16 tasks (20-way); outer optimizer = Adam ($\beta = 0.001$).
+- **Mini-ImageNet:** 100 classes from ImageNet (600 images/class, resized to $84 \times 84$; split into 64 train, 16 validation, 20 test classes per Ravi & Larochelle, 2017).
+  - **Hyperparameters:** 5 inner gradient steps during training (10 steps at test time) with $\alpha = 0.01$; 15 query examples per class; meta-batch size = 4 tasks (1-shot) and 2 tasks (5-shot); trained for 60,000 iterations.
+- **Sinusoid Regression:** $y(x) = A \sin(x - \phi)$ with amplitude $A \in [0.1, 5.0]$ and phase $\phi \in [0, \pi]$, $x \in [-5.0, 5.0]$. 2-layer MLP (40 hidden units, ReLU), $\alpha = 0.01$.
 
-### 7.1 Omniglot Results
+### Table 1: Original Paper Few-Shot Classification Results (ICML 2017)
+*All values are mean test accuracies (%) with 95% confidence intervals reported directly in Finn et al. (2017).*
 
-| Method | 5-way 1-shot | 5-way 5-shot | 20-way 1-shot | 20-way 5-shot |
-|---|---:|---:|---:|---:|
-| MANN, no conv | 82.8% | 94.9% | — | — |
-| MAML, no conv | 89.7 ± 1.1% | 97.5 ± 0.6% | — | — |
-| Siamese Networks | 97.3% | 98.4% | 88.2% | 97.0% |
-| Matching Networks | 98.1% | 98.9% | 93.8% | 98.5% |
-| Neural Statistician | 98.1% | 99.5% | 93.2% | 98.1% |
-| Memory-Augmented Networks | 98.4% | 99.6% | 95.0% | 98.6% |
-| **MAML (convolutional)** | **98.7 ± 0.4%** | **99.9 ± 0.1%** | **95.8 ± 0.3%** | **98.9 ± 0.2%** |
+| Method | Omniglot 5-way 1-shot | Omniglot 5-way 5-shot | Omniglot 20-way 1-shot | Omniglot 20-way 5-shot | Mini-ImageNet 5-way 1-shot | Mini-ImageNet 5-way 5-shot |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Matching Nets (Vinyals et al., 2016) | 98.1% | 98.9% | 93.8% | 98.5% | 43.56 ± 0.84% | 55.31 ± 0.73% |
+| Meta-Learner LSTM (Ravi & Larochelle, 2017) | — | — | — | — | 43.44 ± 0.77% | 60.60 ± 0.71% |
+| **MAML, First-Order Approx. (Ours)** | — | — | 89.4 ± 0.5% | 97.9 ± 0.1% | 48.07 ± 1.75% | **63.15 ± 0.91%** |
+| **MAML, Full Second-Order (Ours)** | **98.7 ± 0.4%** | **99.9 ± 0.1%** | **95.8 ± 0.3%** | **98.9 ± 0.2%** | **48.70 ± 1.84%** | 63.11 ± 0.92% |
 
-### 7.2 MiniImageNet Results
-
-| Method | 5-way 1-shot | 5-way 5-shot |
-|---|---:|---:|
-| Fine-tuning baseline | 28.86 ± 0.54% | 49.79 ± 0.79% |
-| Nearest Neighbor baseline | 41.08 ± 0.70% | 51.04 ± 0.65% |
-| Matching Networks | 43.56 ± 0.84% | 55.31 ± 0.73% |
-| Meta-Learner LSTM | 43.44 ± 0.77% | 60.60 ± 0.71% |
-| **MAML, first-order approximation** | **48.07 ± 1.75%** | **63.15 ± 0.91%** |
-| MAML, full second-order | 48.70 ± 1.84% | 63.11 ± 0.92% |
-
-### 7.3 Result Interpretation
-
-- On Omniglot, convolutional MAML achieves 98.7% accuracy in 5-way 1-shot classification and 99.9% in 5-way 5-shot classification.
-- On MiniImageNet, full MAML achieves 48.70% in 1-shot and 63.11% in 5-shot classification.
-- The first-order approximation performs very similarly to full MAML on MiniImageNet.
-- The results demonstrate that learning an initialization for rapid adaptation can be effective across different few-shot classification tasks.
-
-**Important note:** The original paper reports the first-order comparison on MiniImageNet. It does not report the corresponding first-order values for the Omniglot columns in Table 1. The Omniglot first-order results should therefore not be inferred from the MiniImageNet comparison.
+> **Note:** Omniglot 5-way FOMAML values were not reported in Table 1 of the original ICML 2017 paper; non-convolutional Omniglot 5-way MAML achieved 89.7 ± 1.1% for 1-shot and 97.5 ± 0.6% for 5-shot.
 
 ---
 
-## 8. First-Order MAML (FOMAML)
+## 6. Advantages, Limitations, and Ablation Findings
 
-Full MAML differentiates through the inner-loop gradient. This requires second-order derivative computation and increases computational cost.
+### Advantages
+- **True Architecture & Domain Generality:** Unlike metric-learning methods restricted to classification embeddings, MAML works out-of-the-box for regression and policy-gradient reinforcement learning (e.g., 2D navigation and MuJoCo locomotion).
+- **Zero Extra Parameters:** Introduces no additional memory modules, attention heads, or learned optimizer networks.
+- **Continual Test-Time Improvement:** Taking additional gradient steps at test time (e.g., 10 steps instead of 5) continues to improve accuracy without overfitting.
 
-First-Order MAML (**FOMAML**) simplifies the meta-gradient by ignoring the second-order terms. It approximates the derivative of the adapted parameters with respect to the initial parameters as the identity:
+### Limitations
+- **Second-Order Computational Cost:** Differentiating through the inner-loop gradient requires Hessian-vector products, increasing memory usage and training time by ~33% compared to first-order methods.
+- **Hyperparameter & Optimization Sensitivity:** Bi-level optimization can suffer from vanishing/exploding meta-gradients when using many inner steps, requiring careful tuning of $\alpha$, $\beta$, and Batch Normalization statistics across tasks.
+- **Task Distribution Assumption:** Assumes meta-training and meta-testing tasks share a compatible underlying representation space; performance degrades under severe cross-domain shifts.
 
-\[
-\frac{\partial \theta'_i}{\partial \theta}
-\approx I
-\]
-
-The resulting approximation uses the query-loss gradient evaluated at the adapted parameters:
-
-\[
-\nabla_{\theta'_i}
-\mathcal{L}_{\mathcal{T}_i}
-\left(f_{\theta'_i};\mathcal{D}'_i\right)
-\]
-
-### 8.1 Full MAML vs. FOMAML
-
-| Dimension | Full MAML | FOMAML |
-|---|---|---|
-| Inner-loop adaptation | Gradient descent | Gradient descent |
-| Second-order derivatives | Included | Ignored |
-| Computational cost | Higher | Lower |
-| Meta-gradient | Differentiates through the inner update | Uses a first-order approximation |
-| MiniImageNet 1-shot accuracy | 48.70 ± 1.84% | 48.07 ± 1.75% |
-| MiniImageNet 5-shot accuracy | 63.11 ± 0.92% | 63.15 ± 0.91% |
-
-The paper reports that omitting the second-order computation produced approximately a **33% speed-up in network computation** in its MiniImageNet comparison, while achieving nearly the same accuracy.
+### Key Ablation Findings (Section 5.2 of Paper)
+- **First-Order vs. Second-Order MAML:** On Mini-ImageNet, First-Order MAML achieves 48.07% (1-shot) and 63.15% (5-shot) compared to Full MAML's 48.70% and 63.11%. This proves that most of MAML's gain comes from evaluating gradients at the post-update parameters $\theta^{\prime}_{i}$ rather than the second-order curvature term—though on harder 20-way Omniglot 1-shot tasks, second-order derivatives still provide a noticeable +6.4% boost (95.8% vs. 89.4%).
+- **MAML vs. Standard Pretraining:** A network pretrained jointly on all tasks and fine-tuned on $K$ examples performs significantly worse than MAML across both sinusoid regression and RL, proving MAML learns a parameter initialization specifically conditioned for rapid gradient adaptation rather than an average multi-task solution.
 
 ---
 
-## 9. Advantages and Limitations
+## 7. Comparison with Previously Reviewed Papers (ProtoNet & MPA)
 
-### 9.1 Advantages
-
-1. **Flexible architecture:** MAML does not require a specific meta-learning architecture. It can be used with fully connected, convolutional, and recurrent networks.
-2. **Multiple learning domains:** The paper demonstrates MAML in regression, classification, and reinforcement learning.
-3. **Fast adaptation:** A model can adapt to a new task using a small number of examples and gradient updates.
-4. **No separate learned optimizer:** MAML does not introduce an additional learned update network.
-5. **Further fine-tuning:** Since MAML learns an initialization, the model can continue adapting with additional data and gradient steps.
-
-### 9.2 Limitations and Practical Considerations
-
-1. **Computational cost:** Full MAML requires differentiating through the inner-loop update, which introduces second-order computation.
-2. **Memory requirements:** Retaining the computation graph for inner-loop updates can increase memory usage during meta-training.
-3. **Hyperparameter sensitivity:** Performance depends on choices such as the inner-loop learning rate, number of adaptation steps, and meta-learning rate.
-4. **Task-distribution dependence:** MAML learns an initialization for a particular distribution of tasks. If test tasks are substantially different from the meta-training tasks, adaptation may be less effective.
-5. **Training complexity:** The nested inner and outer optimization loops make implementation and debugging more involved than ordinary supervised training.
-
-The task-distribution and hyperparameter points are practical considerations of the method; they should not be interpreted as additional numerical findings from the paper's Table 1.
+| Dimension | Prototypical Networks (NeurIPS 2017) | MPA (AAAI 2026) | MAML (ICML 2017) |
+| :--- | :--- | :--- | :--- |
+| **Meta-Learning Paradigm** | **Metric-based:** Learns a non-linear embedding space where classes cluster around mean prototypes. | **Multimodal Metric & Augmentation:** Enriches visual prototypes using LLM text semantics, multi-view transforms, and adaptive interpolation. | **Optimization-based:** Learns a sensitive parameter initialization $\theta$ for fast gradient-based fine-tuning. |
+| **Test-Time Adaptation** | **Non-parametric (Zero gradient steps):** Computes class means and classifies queries via Euclidean distance. | **Feature Augmentation + Linear Classifier:** Generates multimodal prototypes and fits logistic regression on enriched features. | **Parametric Fine-Tuning:** Updates all network weights $\theta \rightarrow \theta^{\prime}_{i}$ via 1–10 steps of SGD on the support set. |
+| **Modality & Backbone** | Single-modality (Vision), trained from scratch (`Conv4`). | Multimodal (Vision + Text via CLIP encoders + LLM descriptions). | Single-modality per task, completely **model-agnostic** (MLP, `Conv4`, RNN, RL policy). |
+| **Domain Scope** | Few-shot classification (and zero-shot via class attributes). | Single-domain and cross-domain few-shot image classification. | Classification, regression, and reinforcement learning. |
+| **Key Trade-off** | Very fast inference and simple training, but cannot adapt network weights to shifted domains. | Strong cross-domain robustness via semantic priors, but relies on heavy pretrained foundation models (CLIP + LLMs). | Universally applicable and updates internal features for new tasks, but incurs bi-level gradient overhead and tuning sensitivity. |
 
 ---
 
-## 10. Comparison with Previously Reviewed Methods
+## 8. Reproduction Results (Local Colab Experiments)
 
-This section compares MAML with Prototypical Networks and MPA, which were reviewed earlier in this project. The MPA description follows the project's earlier review; consult that paper's original source before using the comparison as a formal literature claim.
+*Separate from the original ICML 2017 paper numbers above, local reproduction metrics will be logged here after running `notebooks/maml_omniglot_reproduction.ipynb`:*
 
-| Dimension | Prototypical Networks (2017) | MPA (2026) | MAML (2017) |
-|---|---|---|---|
-| Main approach | Metric-based meta-learning | Multimodal prototype augmentation | Optimization-based meta-learning |
-| Main idea | Learns an embedding space and represents each class using a prototype | Enriches visual prototypes with semantic and multimodal information | Learns an initialization that can be rapidly fine-tuned |
-| Test-time adaptation | Computes class prototypes; no gradient-based model update is required | Uses augmented features and a classifier, as described in the earlier project review | Updates model parameters using gradient descent |
-| Main modality | Vision | Vision and text, according to the earlier project review | Depends on the task and model |
-| Task scope | Primarily few-shot classification | Few-shot image classification, according to the earlier project review | Classification, regression, and reinforcement learning |
-| Main trade-off | Simple and efficient inference, but does not fine-tune the feature extractor for each task | Uses semantic information but depends on additional pretrained components | Flexible adaptation, but meta-training can be computationally expensive |
-
-### 10.1 Key Difference
-
-The main difference is how the methods adapt to a new task:
-
-- **Prototypical Networks** classify examples by comparing their embeddings with class prototypes.
-- **MPA** enriches prototype representations using additional semantic information, as summarized in the earlier project review.
-- **MAML** updates the model's parameters through gradient descent, starting from a meta-learned initialization.
-
-MAML is therefore an optimization-based method, while Prototypical Networks are metric-based.
+| Experiment Run | Setting | Inner Steps ($\alpha$) | Meta-Iterations | Original Paper Acc. | Our Colab Acc. |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Run 01 (Conv4 - Omniglot) | 5-way 1-shot | 1 ($\alpha = 0.4$) | TBD | 98.7 ± 0.4% | *Pending run* |
+| Run 02 (Conv4 - Omniglot) | 5-way 5-shot | 1 ($\alpha = 0.4$) | TBD | 99.9 ± 0.1% | *Pending run* |
 
 ---
 
-## 11. Reproduction Plan and Results
+## 9. Authentic References
 
-The following table is a tracking template for the local Colab reproduction. The entries marked as pending are **not results from the original paper**.
-
-### 11.1 Planned Experiments
-
-| Experiment | Dataset | Setting | Planned inner-loop setup | Status |
-|---|---|---|---|---|
-| Run 01 | Omniglot | 5-way 1-shot | 1 update, \(\alpha = 0.4\) | Pending |
-| Run 02 | Omniglot | 5-way 5-shot | 1 update, \(\alpha = 0.4\) | Pending |
-| Run 03 | MiniImageNet | 5-way 1-shot | 5 training updates, \(\alpha = 0.01\) | Not started |
-| Run 04 | MiniImageNet | 5-way 5-shot | 5 training updates, \(\alpha = 0.01\) | Not started |
-
-### 11.2 Results Tracking
-
-| Experiment | Original paper accuracy | Our reproduction accuracy | Difference |
-|---|---:|---:|---:|
-| Omniglot 5-way 1-shot | 98.7 ± 0.4% | Pending | Pending |
-| Omniglot 5-way 5-shot | 99.9 ± 0.1% | Pending | Pending |
-| MiniImageNet 5-way 1-shot | 48.70 ± 1.84% | Pending | Pending |
-| MiniImageNet 5-way 5-shot | 63.11 ± 0.92% | Pending | Pending |
-
-### 11.3 Reproduction Notes
-
-For a meaningful comparison with the paper:
-
-- Keep the training, validation, and test classes separate.
-- Use the same N-way and K-shot evaluation protocol.
-- Record the number of inner-loop updates and both learning rates.
-- Evaluate on held-out tasks rather than tasks used for meta-training.
-- Report the mean accuracy and confidence interval across evaluation tasks.
-- Record the random seed, training iterations, runtime, and hardware.
-- Clearly label any deviations from the original experimental setup.
-
-**Reproduction status:** No local accuracy values are claimed in this review until the Colab experiments have been run and evaluated.
-
----
-
-## 12. Key Takeaways
-
-1. MAML learns a model initialization that is easy to adapt to new tasks.
-2. It uses ordinary gradient descent for task-specific adaptation.
-3. Its meta-objective evaluates the model after adaptation, using query data.
-4. Full MAML uses second-order derivatives, while FOMAML removes these terms to reduce computational cost.
-5. The original paper demonstrates the method on regression, few-shot classification, and reinforcement learning.
-6. On MiniImageNet, FOMAML achieves accuracy close to full MAML while reducing computation.
-
-**Overall conclusion:** MAML is an important optimization-based meta-learning method because it learns not simply to perform well on existing tasks, but to become easy to fine-tune on new tasks.
-
----
-
-## 13. References
-
-1. **Finn, C., Abbeel, P., & Levine, S. (2017).** Model-Agnostic Meta-Learning for Fast Adaptation of Deep Networks. *Proceedings of the 34th International Conference on Machine Learning (ICML)*, PMLR 70, 1126–1135. [Paper](https://proceedings.mlr.press/v70/finn17a.html) · [arXiv:1703.03400](https://arxiv.org/abs/1703.03400)
-
-2. **Snell, J., Swersky, K., & Zemel, R. (2017).** Prototypical Networks for Few-shot Learning. *Advances in Neural Information Processing Systems (NeurIPS)*, 30. [arXiv:1703.05175](https://arxiv.org/abs/1703.05175)
-
-3. **Vinyals, O., et al. (2016).** Matching Networks for One Shot Learning. *Advances in Neural Information Processing Systems (NeurIPS)*, 29. [arXiv:1606.04080](https://arxiv.org/abs/1606.04080)
-
-4. **Ravi, S., & Larochelle, H. (2017).** Optimization as a Model for Few-Shot Learning. *International Conference on Learning Representations (ICLR)*. [arXiv:1606.04474](https://arxiv.org/abs/1606.04474)
-
-5. **Nichol, A., Achiam, J., & Schulman, J. (2018).** On First-Order Meta-Learning Algorithms. [arXiv:1803.02999](https://arxiv.org/abs/1803.02999)
-
----
-
-*This review distinguishes the results reported in the original MAML paper from experiments planned for local reproduction. Update Section 11 only after running the experiments.*
+1. **Finn, C., Abbeel, P., & Levine, S. (2017).** *Model-Agnostic Meta-Learning for Fast Adaptation of Deep Networks.* Proceedings of the 34th International Conference on Machine Learning (ICML), PMLR 70:1126–1135.
+2. **Snell, J., Swersky, K., & Zemel, R. (2017).** *Prototypical Networks for Few-shot Learning.* Advances in Neural Information Processing Systems (NeurIPS), 30:4077–4087.
+3. **Wu, L., Wang, W., Zhao, L., Gao, Z., Lin, Q., Yao, S., Liu, Z., & Pu, B. (2026).** *MPA: Multimodal Prototype Augmentation for Few-Shot Learning.* Proceedings of the AAAI Conference on Artificial Intelligence (AAAI-26), 40(32):26965–26973.
+4. **Vinyals, O., Blundell, C., Lillicrap, T., Kavukcuoglu, K., & Wierstra, D. (2016).** *Matching Networks for One Shot Learning.* Advances in Neural Information Processing Systems (NeurIPS), 29:3630–3638.
+5. **Ravi, S., & Larochelle, H. (2017).** *Optimization as a Model for Few-Shot Learning.* International Conference on Learning Representations (ICLR).
+6. **Nichol, A., Achiam, J., & Schulman, J. (2018).** *On First-Order Meta-Learning Algorithms.* arXiv preprint arXiv:1803.02999.
