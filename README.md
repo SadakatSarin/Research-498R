@@ -71,9 +71,7 @@ This repository documents my research paper reviews, PyTorch/CLIP implementation
 - **Machine Learning & Analysis:** Scikit-learn, NumPy, Matplotlib
 - **Compute & Environment:** Google Colab, Kaggle Notebooks (NVIDIA T4 GPU)
 # Few-Shot Learning (FSL) – Research Paper Review
-# Few-Shot Learning (FSL) – Research Paper Summary
 
-## Research Paper Review
 
 | **Paper Name** | **Paper Rank** | **Method Used** | **Feature Used** | **Research Gap** |
 |---|---|---|---|---|
