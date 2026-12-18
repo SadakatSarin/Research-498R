@@ -71,52 +71,16 @@ This repository documents my research paper reviews, PyTorch/CLIP implementation
 - **Machine Learning & Analysis:** Scikit-learn, NumPy, Matplotlib
 - **Compute & Environment:** Google Colab, Kaggle Notebooks (NVIDIA T4 GPU)
 # Few-Shot Learning (FSL) – Research Paper Review
+# Few-Shot Learning (FSL) – Research Paper Summary
 
-## Overview
-This r contains the overall summery of four important research papers on **Few-Shot Learning (FSL)**. The papers cover different approaches, including metric learning, attention-based learning, optimization-based meta-learning, and multimodal prototype augmentation.
+## Research Paper Review
 
-The main goal is to understand how deep learning models can learn new classes using only a small number of training examples.
-
----
-
-
-
-| Paper Name | Conference / Rank | Main Method | Features Used | Research Gap |
-| :--- | :--- | :--- | :--- | :--- |
-| **Matching Networks for One Shot Learning (2016)** | NeurIPS 2016 (CORE A*) | Uses attention and similarity matching to compare a new sample with available support samples. | Image embeddings, support-set features, and attention-based similarity scores. | Depends on the available support examples and may struggle when samples are limited or visually similar. |
-| **Prototypical Networks for Few-shot Learning (2017)** | NeurIPS 2017 (CORE A*) | Creates a prototype (average feature) for each class and classifies new samples based on the nearest prototype. | Image features from CNNs, Omniglot, miniImageNet, and CUB-200 attributes. | Uses only one prototype per class and mainly relies on Euclidean distance, which may not capture complex class variations. |
-| **Model-Agnostic Meta-Learning for Fast Adaptation of Deep Networks (2017)** | ICML 2017 (CORE A*) | Uses MAML to learn good initial model weights so the model can quickly adapt to new tasks with a few training steps. | CNN-based image features and fully connected neural network representations for regression and reinforcement learning. | Previous methods often require special architectures or additional learning components and may not work across different types of tasks. |
-| **MPA: Multimodal Prototype Augmentation for Few-Shot Learning (2026)** | AAAI 2026 (CORE A*) | Combines text augmentation, image augmentation, and synthetic feature generation to improve class prototypes. | Frozen CLIP embeddings, visual features, textual descriptions, and synthetic uncertain features. | Traditional FSL methods mainly use single-view image features and do not fully utilize text information, visual diversity, and uncertainty handling. |
-
----
-
-## Learning Progress
-1. **Matching Networks:** Understanding attention-based learning and similarity matching.
-2. **Prototypical Networks:** Learning metric-based classification using class prototypes.
-3. **MAML:** Understanding gradient-based optimization and fast adaptation to new tasks.
-4. **MPA:** Exploring multimodal learning, image and text augmentation, and uncertainty-aware prototype improvement.
-
----
-
-## Key Takeaway
-These four papers demonstrate the development of Few-Shot Learning techniques, from matching and prototype-based classification to fast model adaptation and multimodal augmentation.
-
-Studying these approaches helps identify opportunities to develop more accurate, robust, and efficient few-shot learning models.
-
----
-
-## Technologies and Concepts Studied
-- Few-Shot Learning (FSL)
-- Metric Learning
-- Prototypical Networks
-- Attention Mechanisms
-- Meta-Learning
-- Model-Agnostic Meta-Learning (MAML)
-- Multimodal Learning
-- CLIP Embeddings
-- Data Augmentation
-- Prototype Learning
----
+| **Paper Name** | **Paper Rank** | **Method Used** | **Feature Used** | **Research Gap** |
+|---|---|---|---|---|
+| **Matching Networks for One Shot Learning (2016)** | **NeurIPS 2016 (CORE A\*)** | **Matching Networks:** Uses attention and similarity matching to compare a new sample with available support samples and predict its class based on the most similar examples. | • **Image Embeddings:** Features extracted from input images.<br><br>• **Support-Set Features:** Features from the available labeled training examples.<br><br>• **Attention-Based Similarity Scores:** Measures similarity between a query sample and support samples. | Depends on the available support examples and may struggle when training samples are limited or visually similar. |
+| **Prototypical Networks for Few-shot Learning** (Snell, Swersky, & Zemel, 2017) | **NeurIPS 2017 (CORE A\*)** | **Prototypical Networks:** Uses metric learning to learn a common feature space. It calculates the average feature (prototype) of each class using a few training examples. Then, it classifies new samples by finding the closest class prototype using Euclidean distance. | • **Omniglot:** 28×28 grayscale images with a 4-block CNN and 90° image rotation.<br><br>• **miniImageNet:** 84×84 RGB images with a 4-block CNN.<br><br>• **CUB-200:** Image features extracted using GoogLeNet and bird attribute information. | • Uses only one prototype (average feature) for each class, which may not represent different types of samples within the same class.<br><br>• Mainly uses squared Euclidean distance instead of exploring other distance methods.<br><br>• Performance depends on episode settings, such as the number of classes (ways) and training examples per class (shots). |
+| **Model-Agnostic Meta-Learning for Fast Adaptation of Deep Networks (Finn et al., 2017)** | **ICML 2017 (CORE A\*)** | **MAML:** Learns a good starting point (initial model weights) so that a model can quickly learn a new task using only one or a few training steps. It uses gradient-based learning to update the model. It also tests a simpler version that reduces computation. | • **Image Features:** Features learned by CNN layers using Batch Normalization and ReLU.<br><br>• **Regression Features:** Features learned by fully connected neural networks.<br><br>• **RL Features:** Learned representations used for reinforcement learning tasks. | Previous meta-learning methods often need extra learning components, specific network architectures, or are designed for only one type of task. They cannot easily work across different tasks such as classification, regression, and reinforcement learning. |
+| **MPA: Multimodal Prototype Augmentation for Few-Shot Learning (Wu et al., 2026)** | **AAAI-26 (CORE A\*)** | • **LMSE:** Uses GPT-4 to rewrite class descriptions in different ways.<br><br>• **HMA:** Creates different image versions using cropping, rotation, color changes, and flipping.<br><br>• **AUCA:** Handles uncertain samples by combining existing features and adding random noise.<br><br>• **Logistic Regression:** Classifies samples into different classes. | • **Frozen CLIP Embeddings:** Extracts features using a pretrained CLIP model without changing its weights.<br><br>• **Visual Features:** Features from original and modified images.<br><br>• **Textual Features:** Class descriptions and four rewritten versions of each description.<br><br>• **Synthetic Features:** Artificial features created by combining existing features with random noise. | Most existing few-shot learning methods use only image features from a single view. They do not fully use text information, different image views, or handle uncertainty when classes have similar features and only a few training samples are available. |
 
 ## Repository Structure
 
